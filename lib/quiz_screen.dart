@@ -104,6 +104,9 @@ class _QuizScreenState extends State<QuizScreen> {
 
   final AudioPlayer _sfxPlayer = AudioPlayer();
 
+  // Controlador do scroll principal (para voltar ao topo na pergunta seguinte)
+  final ScrollController _scrollController = ScrollController();
+
   static const Color _bg = Color(0xFF1E1B26);
   static const Color _ok = Color(0xFF00E676);
   static const Color _ko = Color(0xFFFF5252);
@@ -179,9 +182,26 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _sfxPlayer.dispose();
     AudioManager().playCrossfade('bgm.mp3');
     super.dispose();
+  }
+
+  /// Volta o scroll ao topo de forma fiável.
+  /// Salta já (se houver cliente ligado) e repete depois do frame, para que
+  /// o layout transitório do AnimatedSwitcher (filho antigo + novo em Stack)
+  /// e a mudança de maxScrollExtent não anulem o reset.
+  void _scrollToTop() {
+    void jump() {
+      if (!mounted) return;
+      if (_scrollController.hasClients && _scrollController.offset != 0) {
+        _scrollController.jumpTo(0);
+      }
+    }
+
+    jump();
+    WidgetsBinding.instance.addPostFrameCallback((_) => jump());
   }
 
   // --- CARREGAMENTO (memória -> shared_preferences -> Firestore) ---
@@ -326,6 +346,7 @@ class _QuizScreenState extends State<QuizScreen> {
                     child: Stack(
                       children: [
                         SingleChildScrollView(
+                          controller: _scrollController,
                           physics: const BouncingScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
                           child: Column(
@@ -834,6 +855,8 @@ class _QuizScreenState extends State<QuizScreen> {
               selectedOption = null;
               isAnswered = false;
             });
+            // Depois de limpar o estado, volta ao topo da nova pergunta
+            _scrollToTop();
           } else {
             Navigator.pop(context);
           }
